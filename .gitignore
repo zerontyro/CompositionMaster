@@ -1,0 +1,21 @@
+# Gradle files
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.hprof
+.DS_Store
+
+# User-specific configurations
+.navigation/
+captures/
+
+# Built outputs
+*.apk
+*.aar
+*.ap_
+
+# Log files
+*.log

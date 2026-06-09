@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Composition Master - Real-time AI Camera Overlay</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar / Panel -->
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="brand-logo"></div>
+        <div>
+          <h1>Composition Master</h1>
+          <span>Live CV Grid Assistant</span>
+        </div>
+      </header>
+
+      <!-- Active Mode Selector -->
+      <div>
+        <h2 class="section-title">Composition Modes</h2>
+        <div class="mode-grid">
+          <button class="mode-btn active" data-mode="geometric" id="btn-geometric">
+            <span class="mode-icon">📐</span>
+            <span>Geometric & Lines</span>
+          </button>
+          <button class="mode-btn" data-mode="light-shadow" id="btn-light">
+            <span class="mode-icon">🌗</span>
+            <span>Light & Shadow</span>
+          </button>
+          <button class="mode-btn" data-mode="cinematic" id="btn-cinematic">
+            <span class="mode-icon">🎬</span>
+            <span>Cinematic Frame</span>
+          </button>
+          <button class="mode-btn" data-mode="minimalist" id="btn-minimalist">
+            <span class="mode-icon">⬜</span>
+            <span>Minimalist Space</span>
+          </button>
+          <button class="mode-btn" data-mode="thirds" id="btn-thirds">
+            <span class="mode-icon">♯</span>
+            <span>Rule of Thirds</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Core Metrics -->
+      <div>
+        <h2 class="section-title">Real-Time Metrics</h2>
+        <div class="analytics-panel">
+          <div>
+            <div class="stat-row">
+              <span class="stat-label">Symmetry Score</span>
+              <span class="stat-value" id="val-symmetry">92%</span>
+            </div>
+            <div class="bar-container">
+              <div class="bar-fill" id="bar-symmetry" style="width: 92%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-row">
+              <span class="stat-label">Leading Lines</span>
+              <span class="stat-value" id="val-lines">4 Detected</span>
+            </div>
+            <div class="bar-container">
+              <div class="bar-fill accent-cyan" id="bar-lines" style="width: 40%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-row">
+              <span class="stat-label">Negative Space</span>
+              <span class="stat-value" id="val-negative">65%</span>
+            </div>
+            <div class="bar-container">
+              <div class="bar-fill accent-cyan" id="bar-negative" style="width: 65%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-row">
+              <span class="stat-label">Horizon Balance</span>
+              <span class="stat-value active" id="val-horizon">Aligned</span>
+            </div>
+            <div class="bar-container">
+              <div class="bar-fill accent-green" id="bar-horizon" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sensitivity Control -->
+      <div class="slider-group">
+        <div class="slider-header">
+          <span>AI CV Sensitivity</span>
+          <span id="val-sensitivity">75%</span>
+        </div>
+        <input type="range" min="10" max="100" value="75" class="slider-input" id="slider-sensitivity">
+      </div>
+
+      <!-- Fallback Scenes (For testing without webcam) -->
+      <div class="fallback-selector">
+        <h2 class="section-title">Sample Preset Scenes</h2>
+        <div class="image-thumbnails">
+          <div class="thumb active" id="thumb-street" style="background-image: url('https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=200&q=80')">
+            <div class="thumb-label">Street</div>
+          </div>
+          <div class="thumb" id="thumb-facade" style="background-image: url('https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=200&q=80')">
+            <div class="thumb-label">Arch</div>
+          </div>
+          <div class="thumb" id="thumb-interior" style="background-image: url('https://images.unsplash.com/photo-1582268611958-ebfd161ef9cf?auto=format&fit=crop&w=200&q=80')">
+            <div class="thumb-label">Minimal</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gallery -->
+      <div>
+        <h2 class="section-title">Shutter Gallery</h2>
+        <div class="saved-photos-preview" id="saved-gallery">
+          <!-- Dynamically filled with snaps -->
+          <div class="saved-photo" style="background-image: url('https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=80&q=80')"></div>
+        </div>
+      </div>
+
+      <!-- AI Coach Panel (Always visible at the bottom) -->
+      <div class="ai-coach-card">
+        <div class="coach-header">
+          <span class="coach-tag">AI Coach</span>
+          <span style="font-size: 12px; color: var(--text-muted);" id="coach-status">Live</span>
+        </div>
+        <p class="coach-suggestion" id="coach-text">
+          Initializing composition analysis... Look at the grid and align leading lines towards the center.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Viewport Section -->
+    <main class="viewport-container" id="viewport">
+      <!-- Camera stream & Overlay Canvas -->
+      <div class="camera-wrapper">
+        <video id="camera-video" autoplay playsinline muted></video>
+        <canvas id="cv-canvas"></canvas>
+        <div class="interactive-guides" id="guides-overlay"></div>
+        
+        <!-- Cinematic mode top/bottom bars -->
+        <div class="cinematic-bar-top"></div>
+        <div class="cinematic-bar-bottom"></div>
+        
+        <!-- Flash effect on snapshot -->
+        <div class="flash-effect" id="flash"></div>
+        
+        <!-- Visual click ripple indicator -->
+        <div class="haptic-pulse" id="haptic-ripple-elem"></div>
+      </div>
+
+      <!-- Top Right Floating Panel -->
+      <div class="floating-controls-top">
+        <button class="glass-btn" id="btn-toggle-camera" title="Switch Input Source (Webcam / Presets)">📷</button>
+        <button class="glass-btn active" id="btn-toggle-grid" title="Toggle Grid Overlay">🌐</button>
+        <button class="glass-btn active" id="btn-toggle-sound" title="Toggle Sound/Haptic feedback">🔊</button>
+      </div>
+
+      <!-- Bottom Center Shutter Panel -->
+      <div class="floating-controls-bottom">
+        <button class="glass-btn" id="btn-grid-thirds" style="font-size: 14px;" title="Rule of Thirds Grid">♯</button>
+        <button class="shutter-btn" id="btn-shutter" title="Capture Photo">
+          <div class="shutter-inner"></div>
+        </button>
+        <button class="glass-btn" id="btn-lock-subject" style="font-size: 14px;" title="Lock Target/Subject">🎯</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
