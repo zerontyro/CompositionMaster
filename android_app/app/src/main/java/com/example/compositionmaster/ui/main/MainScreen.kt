@@ -2,6 +2,7 @@ package com.example.compositionmaster.ui.main
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
 import android.content.pm.PackageManager
 import android.speech.tts.TextToSpeech
 import android.view.HapticFeedbackConstants
@@ -36,6 +37,16 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -99,6 +110,25 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
   var analysisResult by remember { mutableStateOf<CompositionAnalyzer.Result?>(null) }
   var subjectLocked by remember { mutableStateOf(true) }
   var subjectPos by remember { mutableStateOf(Offset(0.35f, 0.35f)) } // normalized
+
+  // Gemini API Key variables
+  val scope = rememberCoroutineScope()
+  var geminiApiKey by remember { mutableStateOf("") }
+  var showApiKeyDialog by remember { mutableStateOf(false) }
+  var aiCritiqueText by remember { mutableStateOf<String?>(null) }
+
+  // Load API key on startup
+  LaunchedEffect(Unit) {
+    val prefs = context.getSharedPreferences("composition_master_prefs", Context.MODE_PRIVATE)
+    geminiApiKey = prefs.getString("gemini_api_key", "") ?: ""
+  }
+
+  // Helper to save API key
+  fun saveApiKey(key: String) {
+    geminiApiKey = key
+    val prefs = context.getSharedPreferences("composition_master_prefs", Context.MODE_PRIVATE)
+    prefs.edit().putString("gemini_api_key", key).apply()
+  }
 
   // Text-To-Speech setup
   var tts: TextToSpeech? by remember { mutableStateOf(null) }
@@ -188,10 +218,12 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
     }
   }
 
+  val coachTextDisplay = aiCritiqueText ?: coachAdvice
+
   // Speak coach suggestions when appropriate
-  LaunchedEffect(coachAdvice, soundEnabled) {
+  LaunchedEffect(coachTextDisplay, soundEnabled) {
     if (soundEnabled) {
-      speakAdvice(coachAdvice)
+      speakAdvice(coachTextDisplay)
     } else {
       tts?.stop()
     }
@@ -413,6 +445,34 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
           view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
       )
+      Spacer(modifier = Modifier.width(10.dp))
+      GlassIconButton(
+        text = "⚙️",
+        onClick = {
+          showApiKeyDialog = true
+          view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+      )
+      Spacer(modifier = Modifier.width(10.dp))
+      GlassIconButton(
+        text = "🤖",
+        onClick = {
+          if (geminiApiKey.isEmpty()) {
+            showApiKeyDialog = true
+          } else {
+            val bitmap = previewView.bitmap
+            if (bitmap != null) {
+              view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+              scope.launch {
+                aiCritiqueText = "Analyzing frame with Gemini..."
+                aiCritiqueText = invokeGeminiCritique(bitmap, geminiApiKey)
+              }
+            } else {
+              aiCritiqueText = "Camera feed not ready."
+            }
+          }
+        }
+      )
     }
 
     // 4. Floating Coach Instruction Banner (Bottom Third)
@@ -437,15 +497,15 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
-              text = "AI COACH",
-              color = Color(0xFF00F2FE),
+              text = if (aiCritiqueText != null) "GEMINI CRITIQUE" else "AI COACH",
+              color = if (aiCritiqueText != null) Color(0xFFFFB300) else Color(0xFF00F2FE),
               fontSize = 11.sp,
               fontWeight = FontWeight.Bold,
               fontFamily = FontFamily.Monospace,
               letterSpacing = 1.sp
             )
             Text(
-              text = "LIVE",
+              text = if (aiCritiqueText != null) "CLOUD" else "LIVE",
               color = Color.White.copy(alpha = 0.4f),
               fontSize = 10.sp,
               fontFamily = FontFamily.Monospace
@@ -453,7 +513,7 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
           }
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = coachAdvice,
+            text = coachTextDisplay,
             color = Color.White,
             fontSize = 13.sp,
             lineHeight = 18.sp
@@ -482,11 +542,13 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
       ) {
         ModeSelectorButton(text = "📐", active = currentMode == "geometric") {
           currentMode = "geometric"
+          aiCritiqueText = null
           view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         Spacer(modifier = Modifier.width(6.dp))
         ModeSelectorButton(text = "🌗", active = currentMode == "light-shadow") {
           currentMode = "light-shadow"
+          aiCritiqueText = null
           view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -515,14 +577,52 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
         Spacer(modifier = Modifier.width(12.dp))
         ModeSelectorButton(text = "🎬", active = currentMode == "cinematic") {
           currentMode = "cinematic"
+          aiCritiqueText = null
           view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         Spacer(modifier = Modifier.width(6.dp))
         ModeSelectorButton(text = "⬜", active = currentMode == "minimalist") {
           currentMode = "minimalist"
+          aiCritiqueText = null
           view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
       }
+    }
+
+    if (showApiKeyDialog) {
+      AlertDialog(
+        onDismissRequest = { showApiKeyDialog = false },
+        title = { Text("Gemini Settings", color = Color.White) },
+        text = {
+          Column {
+            Text("Please enter your Google Gemini API Key to run cloud composition critique:", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+            Spacer(modifier = Modifier.height(12.dp))
+            TextField(
+              value = geminiApiKey,
+              onValueChange = { saveApiKey(it) },
+              placeholder = { Text("Paste Gemini API Key here") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth()
+            )
+          }
+        },
+        confirmButton = {
+          Button(
+            onClick = { showApiKeyDialog = false },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00F2FE))
+          ) {
+            Text("Save", color = Color.Black, fontWeight = FontWeight.Bold)
+          }
+        },
+        dismissButton = {
+          TextButton(onClick = { showApiKeyDialog = false }) {
+            Text("Cancel", color = Color.White.copy(alpha = 0.6f))
+          }
+        },
+        containerColor = Color(0xFF121218),
+        titleContentColor = Color.White,
+        textContentColor = Color.White
+      )
     }
   }
 }
@@ -592,3 +692,66 @@ fun PermissionDeniedScreen(onRequestPermission: () -> Unit) {
     }
   }
 }
+
+suspend fun invokeGeminiCritique(bitmap: Bitmap, apiKey: String): String = withContext(Dispatchers.IO) {
+  try {
+    // 1. Scale down bitmap slightly to make upload faster, using explicit getter calls to avoid Compose conflicts
+    val scaled = Bitmap.createScaledBitmap(bitmap, 480, (480 * bitmap.getHeight() / bitmap.getWidth()), true)
+    val outputStream = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
+    val byteArray = outputStream.toByteArray()
+    val base64Image = Base64.encodeToString(byteArray, Base64.NO_WRAP)
+
+    // 2. Prepare JSON payload
+    val inlineDataJson = JSONObject().apply {
+      put("mimeType", "image/jpeg")
+      put("data", base64Image)
+    }
+    val textPartJson = JSONObject().apply {
+      put("text", "Critique the photographic composition of this image in one short, helpful sentence. Give practical guidance for framing improvements.")
+    }
+    val imagePartJson = JSONObject().apply {
+      put("inlineData", inlineDataJson)
+    }
+    val partsArray = JSONArray().apply {
+      put(textPartJson)
+      put(imagePartJson)
+    }
+    val contentJson = JSONObject().apply {
+      put("parts", partsArray)
+    }
+    val contentsArray = JSONArray().apply {
+      put(contentJson)
+    }
+    val rootJson = JSONObject().apply {
+      put("contents", contentsArray)
+    }
+
+    // 3. Make POST request to Gemini 3.5 Flash
+    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
+    val conn = url.openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"
+    conn.setRequestProperty("Content-Type", "application/json")
+    conn.doOutput = true
+
+    conn.outputStream.use { os ->
+      val input = rootJson.toString().toByteArray(Charsets.UTF_8)
+      os.write(input, 0, input.size)
+    }
+
+    if (conn.responseCode == 200) {
+      val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+      val responseJson = JSONObject(responseText)
+      val candidates = responseJson.getJSONArray("candidates")
+      val parts = candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+      val critique = parts.getJSONObject(0).getString("text").trim()
+      critique
+    } else {
+      val errText = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+      "API Error: ${conn.responseCode} - $errText"
+    }
+  } catch (e: Exception) {
+    "AI Request failed: ${e.localizedMessage}"
+  }
+}
+

@@ -9,6 +9,7 @@ let sensitivity = 75;
 let subjectLocked = true;
 let subjectPos = { x: 0.35, y: 0.35 }; // normalized coordinates
 let savedPhotos = [];
+let geminiApiKey = localStorage.getItem('gemini_api_key') || '';
 
 // Elements
 const video = document.getElementById('camera-video');
@@ -33,6 +34,8 @@ const btnToggleSound = document.getElementById('btn-toggle-sound');
 const btnGridThirds = document.getElementById('btn-grid-thirds');
 const btnLockSubject = document.getElementById('btn-lock-subject');
 const btnShutter = document.getElementById('btn-shutter');
+const btnAiReview = document.getElementById('btn-ai-review');
+const inputApiKey = document.getElementById('input-api-key');
 const sliderSensitivity = document.getElementById('slider-sensitivity');
 const valSensitivity = document.getElementById('val-sensitivity');
 
@@ -332,6 +335,91 @@ function renderGallery() {
     });
     gallery.appendChild(item);
   });
+}
+
+// Gemini API Key Input and Button Event Listeners
+if (inputApiKey) {
+  inputApiKey.value = geminiApiKey;
+  inputApiKey.addEventListener('input', (e) => {
+    geminiApiKey = e.target.value.trim();
+    localStorage.setItem('gemini_api_key', geminiApiKey);
+  });
+}
+
+if (btnAiReview) {
+  btnAiReview.addEventListener('click', () => {
+    triggerVisualHaptic(window.innerWidth / 2, window.innerHeight / 2);
+    playHapticTick(1400, 0.05, 0.1);
+    requestGeminiReview();
+  });
+}
+
+async function requestGeminiReview() {
+  if (!geminiApiKey) {
+    updateAICoachText("Please enter a valid Google Gemini API Key in the settings sidebar to run composition review.");
+    playHapticTick(400, 0.1, 0.1);
+    return;
+  }
+
+  updateAICoachText("🤖 Gemini is analyzing composition...");
+
+  try {
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = canvas.width;
+    tempCanvas.height = canvas.height;
+    const tempCtx = tempCanvas.getContext('2d');
+    
+    let source = null;
+    if (webcamActive && video.readyState >= 2) {
+      source = video;
+    } else if (activePresetImg.complete && activePresetImg.naturalWidth > 0) {
+      source = activePresetImg;
+    }
+    
+    if (source) {
+      tempCtx.drawImage(source, 0, 0, tempCanvas.width, tempCanvas.height);
+    } else {
+      tempCtx.fillStyle = "#0A0A0C";
+      tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+    }
+    
+    tempCtx.drawImage(canvas, 0, 0);
+
+    const base64Data = tempCanvas.toDataURL("image/jpeg", 0.75).split(",")[1];
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${geminiApiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: "Critique the photographic composition of this image in one short, helpful sentence. Give practical guidance for framing improvements." },
+              { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+            ]
+          }]
+        })
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    }
+
+    const json = await response.json();
+    if (json.candidates && json.candidates[0].content && json.candidates[0].content.parts) {
+      const adviceText = json.candidates[0].content.parts[0].text.trim();
+      updateAICoachText("🤖 Gemini: " + adviceText);
+      playHapticTick(1600, 0.02, 0.08);
+    } else {
+      updateAICoachText("🤖 Gemini could not compile advice. Try again.");
+    }
+  } catch (error) {
+    updateAICoachText("AI Request failed. Check your API Key or connection.");
+    console.error("Gemini Error:", error);
+    playHapticTick(300, 0.15, 0.1);
+  }
 }
 
 // AI Coach recommendation text updater with Speech Synthesis (TTS)

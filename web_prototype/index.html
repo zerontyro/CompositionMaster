@@ -100,6 +100,14 @@
         <input type="range" min="10" max="100" value="75" class="slider-input" id="slider-sensitivity">
       </div>
 
+      <!-- Gemini API Key Input -->
+      <div class="slider-group" style="margin-top: 8px;">
+        <div class="slider-header">
+          <span>Gemini API Key</span>
+        </div>
+        <input type="password" placeholder="Paste Gemini Key here" id="input-api-key" style="background: rgba(255,255,255,0.05); border: 1px solid var(--panel-border); border-radius: 8px; padding: 8px 12px; color: var(--text-main); font-family: var(--font-sans); height: auto; -webkit-appearance: none; outline: none; margin-top: 4px; font-size: 12px; width: 100%;">
+      </div>
+
       <!-- Fallback Scenes (For testing without webcam) -->
       <div class="fallback-selector">
         <h2 class="section-title">Sample Preset Scenes</h2>
@@ -169,6 +177,7 @@
         <button class="shutter-btn" id="btn-shutter" title="Capture Photo">
           <div class="shutter-inner"></div>
         </button>
+        <button class="glass-btn" id="btn-ai-review" style="font-size: 14px;" title="AI Composition Review (Gemini 3.5)">🤖</button>
         <button class="glass-btn" id="btn-lock-subject" style="font-size: 14px;" title="Lock Target/Subject">🎯</button>
       </div>
     </main>
