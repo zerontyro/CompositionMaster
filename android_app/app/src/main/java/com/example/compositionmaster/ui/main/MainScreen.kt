@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +150,7 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
           if (result.symmetryScore > 90) {
             "Cinematic symmetry active. Center subject and maintain breathing room."
           } else {
-            val dir = if (subjectPos.x < 0.5f) "right" : "left"
+            val dir = if (subjectPos.x < 0.5f) "right" else "left"
             "Cinematic mode: Subject offset. Leave more looking room on the $dir."
           }
         }
@@ -244,13 +246,14 @@ fun CameraCompositionLayout(context: Context, lifecycleOwner: androidx.lifecycle
       factory = { previewView },
       modifier = Modifier
         .fillMaxSize()
-        .clickable { change ->
-          // Change locked subject target on tap
-          val tapX = change.x / previewView.width
-          val tapY = change.y / previewView.height
-          subjectPos = Offset(tapX, tapY)
-          subjectLocked = true
-          view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        .pointerInput(Unit) {
+          detectTapGestures { offset ->
+            val tapX = offset.x / previewView.width
+            val tapY = offset.y / previewView.height
+            subjectPos = Offset(tapX, tapY)
+            subjectLocked = true
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+          }
         }
     )
 
@@ -564,8 +567,7 @@ fun PermissionDeniedScreen(onRequestPermission: () -> Unit) {
     contentAlignment = Alignment.Center
   ) {
     Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      textAlign = TextAlign.Center
+      horizontalAlignment = Alignment.CenterHorizontally
     ) {
       Text(
         text = "Camera Access Required",
